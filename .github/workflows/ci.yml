@@ -29,11 +29,14 @@ jobs:
           find ksu-native-module -type f -name '*.sh' -print0 | xargs -0 -n1 sh -n
       - name: Clean checkout build setup without private signing material
         run: python3 -m unittest discover -s tests -p 'test_release_signing.py' -k clean_checkout -v
-      - name: Recovery capacity policy without Android hardware
+      - name: Recovery capacity and archive readback without Android hardware
         run: |
           javac -version
           java -version
           python3 -m unittest discover -s tests -p 'test_credential_capacity.py' -v
+          python3 -m unittest discover -s tests -p 'test_archive_verifier_java.py' -v
+      - name: Verify native packager without a private signing key
+        run: python3 -m unittest discover -s tests -p 'test_packager_validation.py' -v
       - name: Reject accidentally committed private signing material
         run: |
           if find . -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.pfx' -o -name '*.pem' -o -name '*.key' -o -name '*.mobilefido' \) -print -quit | grep -q .; then
