@@ -41,7 +41,11 @@ def sha(data: bytes) -> str:
 def input_file(path: Path, limit: int = 32 * 1024 * 1024) -> bytes:
     if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
         raise ValueError(f"missing, symlinked or oversized module source: {path}")
-    return path.read_bytes()
+    with path.open("rb") as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"oversized module source: {path}")
+    return data
 
 
 def apksigner_path() -> Path:
@@ -133,9 +137,13 @@ def collect() -> dict[str, bytes]:
     entries["bin/pocof7-native-ctaphid"] = binary
 
     apk = input_file(APK)
-    apk_sha = sha(apk)
-    if verify_apk_signer(APK) != SIGNER_SHA:
-        raise ValueError("bundled APK is not signed by the pinned MobileFIDO release identity")
+    # Verify the exact bytes that will go into the ZIP, even if a concurrent
+    # Android build replaces the original APK while packaging is in progress.
+    with tempfile.TemporaryDirectory(prefix="mobilefido-apk-") as staging:
+        snapshot = Path(staging) / "helper.apk"
+        snapshot.write_bytes(apk)
+        if verify_apk_signer(snapshot) != SIGNER_SHA:
+            raise ValueError("bundled APK is not signed by the pinned MobileFIDO release identity")
     entries["payload/helper.apk"] = apk
 
     provenance = {
@@ -145,7 +153,7 @@ def collect() -> dict[str, bytes]:
         "noKaliNetHunterPythonRuntime": True,
         "binarySha256": sha(binary),
         "appPackage": "org.pocof7.ctap3b",
-        "appSha256": apk_sha,
+        "appSha256": sha(apk),
         "appSignerSha256": SIGNER_SHA,
         "appSignerVerification": "Android SDK apksigner verify --print-certs",
         "files": {name: sha(data) for name, data in sorted(entries.items())},
@@ -157,7 +165,7 @@ def collect() -> dict[str, bytes]:
     return entries
 
 
-def build(path: Path = ZIP) -> tuple[Path, str]:
+def _build(path: Path) -> tuple[Path, str, str]:
     entries = collect()  # Validate ALL input before opening output.
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,16 +184,22 @@ def build(path: Path = ZIP) -> tuple[Path, str]:
                                      compresslevel=9)
             file.flush()
             os.fsync(file.fileno())
+        digest = sha(Path(temporary).read_bytes())
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    return path, sha(path.read_bytes())
+    return path, digest, sha(entries["payload/helper.apk"])
+
+
+def build(path: Path = ZIP) -> tuple[Path, str]:
+    output, digest, _ = _build(path)
+    return output, digest
 
 
 if __name__ == "__main__":
     try:
-        output, digest = build(Path(sys.argv[1]) if len(sys.argv) > 1 else ZIP)
+        output, digest, app_digest = _build(Path(sys.argv[1]) if len(sys.argv) > 1 else ZIP)
     except (ValueError, OSError, zipfile.BadZipFile) as exc:
         sys.exit(f"Standalone module build REFUSED: {exc}")
-    print(f"ZIP: {output}\nSHA256: {digest}\nAPP SHA256: {sha(APK.read_bytes())}\nAPP SIGNER SHA256: {SIGNER_SHA}")
+    print(f"ZIP: {output}\nSHA256: {digest}\nAPP SHA256: {app_digest}\nAPP SIGNER SHA256: {SIGNER_SHA}")

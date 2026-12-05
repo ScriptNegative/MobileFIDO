@@ -10,9 +10,9 @@ signing keys in Android Keystore StrongBox/TEE and requires a real
 > certified, has not received an independent security audit, and should not be
 > your only recovery method for important accounts.
 
-## Current release
+## Current source version
 
-The current development release is **5.1.1-dev**.
+The current development version is **5.1.1-dev**.
 
 - Android package: `org.pocof7.ctap3b`
 - KernelSU module ID: `pocof7_ctap_native`
@@ -69,8 +69,9 @@ key use.
 
 ## Installation
 
-The recommended installation artifact is the KernelSU Next ZIP attached to the
-GitHub release. It bundles the matching Android helper APK and native responder.
+Installation requires a KernelSU Next ZIP containing the approved signed Android
+helper APK and matching native responder. Use a ZIP published by the maintainer,
+or see [Build from source](#build-from-source) for the signed build process.
 
 1. Keep another authentication/recovery method registered for important
    accounts.
@@ -167,9 +168,10 @@ After building the native responder and a release-signed APK:
 python3 native-tools/build_native_module.py
 ```
 
-The packager verifies the APK with Android SDK `apksigner`, pins the approved
-release certificate, records provenance/checksums, and refuses to bundle JKS or
-private-key material.
+The packager verifies the exact APK bytes it includes with Android SDK
+`apksigner` and checks the approved release certificate. The output records
+checksums for the packaged files. The helper APK and native responder are the
+only compiled artifacts the packager includes.
 
 ## Tests
 

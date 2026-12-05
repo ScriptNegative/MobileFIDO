@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The standalone KernelSU packager verifies the exact APK bytes it bundles and
+  prints checksums for the packaged snapshot. CI exercises packaging validation
+  and Android-independent archive readback without release signing secrets.
+
 - Full recovery checks the combined existing/imported credential count before
   hardware changes. Overlapping credentials count once, and an overflowing
   restore is refused before it can create a catalog too large to back up.
